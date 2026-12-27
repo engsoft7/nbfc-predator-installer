@@ -13,32 +13,35 @@ Configuração personalizada do **NoteBook FanControl (NBFC)** para o notebook *
 
 | Temperatura | Fan  |
 | ----------- | ---- |
-| 40°C        | 30%  |
-| 50°C        | 40%  |
-| 60°C        | 55%  |
-| 68°C        | 65%  |
-| 72°C        | 75%  |
-| 78°C        | 90%  |
-| 82°C        | 100% |
+| 40°C        | 35%  |
+| 50°C        | 50%  |
+| 60°C        | 65%  |
+| 70°C        | 80%  |
+| 80°C        | 100% |
 
 ## Curva GPU
 
 | Temperatura | Fan  |
 | ----------- | ---- |
-| 40°C        | 25%  |
-| 50°C        | 35%  |
-| 60°C        | 50%  |
-| 68°C        | 60%  |
-| 72°C        | 75%  |
-| 78°C        | 90%  |
-| 82°C        | 100% |
+| 40°C        | 35%  |
+| 50°C        | 50%  |
+| 60°C        | 70%  |
+| 70°C        | 85%  |
+| 80°C        | 100% |
+
+As curvas ficam em `Acer Predator G3-572.json`, que é o arquivo aplicado pelo instalador. Para mudar a curva, edite esse arquivo e rode o instalador de novo.
 
 ## Instalação
 
+Baixe o repositório inteiro, porque o instalador usa o arquivo da curva que está ao lado dele:
+
 ```bash
-chmod +x instalar_nbfc_predator.sh
+git clone https://github.com/engsoft7/nbfc-predator-installer.git
+cd nbfc-predator-installer
 ./instalar_nbfc_predator.sh
 ```
+
+O perfil original fica guardado em `/usr/share/nbfc/configs/Acer Predator G3-572.backup.json`.
 
 ## Teste
 
