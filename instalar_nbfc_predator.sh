@@ -1,103 +1,72 @@
 #!/bin/bash
+# Instala o NBFC-Linux no Acer Predator G3-572 com a curva deste repositório.
+# Rode como usuário comum: o script pede a senha do sudo quando precisa.
 
-set -e
+set -euo pipefail
+
+PERFIL="Acer Predator G3-572"
+PASTA_DO_SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CURVA="$PASTA_DO_SCRIPT/$PERFIL.json"
+CONFIGS="/usr/share/nbfc/configs"
+FONTE="$HOME/nbfc-linux"
+
+if [ ! -f "$CURVA" ]; then
+    echo "Não achei \"$PERFIL.json\" ao lado do instalador." >&2
+    echo "Baixe o repositório inteiro, e não só o script." >&2
+    exit 1
+fi
 
 echo "=== Instalação NBFC Acer Predator G3-572 ==="
 
-# Atualizar sistema
 sudo apt update
-
-# Dependências
 sudo apt install -y \
-git \
-build-essential \
-pkg-config \
-lua5.4 \
-liblua5.4-dev \
-libxml2-dev \
-libcurl4-openssl-dev \
-jq \
-python3
+    git \
+    build-essential \
+    autoconf \
+    automake \
+    pkg-config \
+    lua5.4 \
+    liblua5.4-dev \
+    libxml2-dev \
+    libcurl4-openssl-dev \
+    python3
 
-# Baixar NBFC
-cd ~
+# Confere a curva antes de mexer no sistema
+python3 -m json.tool "$CURVA" > /dev/null
 
-if [ ! -d "nbfc-linux" ]; then
-    git clone https://github.com/nbfc-linux/nbfc-linux.git
+if [ ! -d "$FONTE" ]; then
+    git clone https://github.com/nbfc-linux/nbfc-linux.git "$FONTE"
 fi
 
-cd nbfc-linux
+cd "$FONTE"
 
-# Compilar
-make -j$(nproc)
-make
-
+# Compila como o projeto original manda
+./autogen.sh
+./configure --prefix=/usr --sysconfdir=/etc
+make -j"$(nproc)"
 sudo make install
 
-# Ativar EC write support
-echo "ec_sys write_support=1" | sudo tee /etc/modprobe.d/ec_sys.conf
+# Escrita no controlador embarcado (EC), que move as ventoinhas
+echo "ec_sys" | sudo tee /etc/modules-load.d/ec_sys.conf > /dev/null
+echo "options ec_sys write_support=1" | sudo tee /etc/modprobe.d/ec_sys.conf > /dev/null
 
-sudo modprobe ec_sys write_support=1 || true
+# As opções só valem na hora de carregar o módulo
+sudo modprobe -r ec_sys 2> /dev/null || true
+sudo modprobe ec_sys write_support=1 ||
+    echo "Aviso: este kernel não trouxe o módulo ec_sys. Veja as alternativas na página do NBFC-Linux."
 
-# Recarregar systemd
+# Guarda o perfil original uma vez só e aplica a curva deste repositório
+if [ -f "$CONFIGS/$PERFIL.json" ] && [ ! -f "$CONFIGS/$PERFIL.backup.json" ]; then
+    sudo cp "$CONFIGS/$PERFIL.json" "$CONFIGS/$PERFIL.backup.json"
+fi
+
+echo "Aplicando a curva personalizada..."
+sudo install -m 644 "$CURVA" "$CONFIGS/$PERFIL.json"
+sudo nbfc config --set "$PERFIL"
+
 sudo systemctl daemon-reload
-
-# Escolher perfil
-sudo nbfc config --set "Acer Predator G3-572"
-
-# Backup da configuração
-sudo cp \
-"/usr/share/nbfc/configs/Acer Predator G3-572.json" \
-"/usr/share/nbfc/configs/Acer Predator G3-572.backup.json"
-
-echo "Aplicando curva personalizada..."
-
-python3 <<'PY'
-
-import json
-
-file="/usr/share/nbfc/configs/Acer Predator G3-572.json"
-
-with open(file) as f:
-    data=json.load(f)
-
-cpu=[
-{"UpThreshold":0,"DownThreshold":0,"FanSpeed":0},
-{"UpThreshold":40,"DownThreshold":40,"FanSpeed":30},
-{"UpThreshold":50,"DownThreshold":48,"FanSpeed":40},
-{"UpThreshold":60,"DownThreshold":58,"FanSpeed":55},
-{"UpThreshold":68,"DownThreshold":66,"FanSpeed":65},
-{"UpThreshold":72,"DownThreshold":70,"FanSpeed":75},
-{"UpThreshold":78,"DownThreshold":76,"FanSpeed":90},
-{"UpThreshold":82,"DownThreshold":80,"FanSpeed":100}
-]
-
-gpu=[
-{"UpThreshold":0,"DownThreshold":0,"FanSpeed":0},
-{"UpThreshold":40,"DownThreshold":40,"FanSpeed":25},
-{"UpThreshold":50,"DownThreshold":48,"FanSpeed":35},
-{"UpThreshold":60,"DownThreshold":58,"FanSpeed":50},
-{"UpThreshold":68,"DownThreshold":66,"FanSpeed":60},
-{"UpThreshold":72,"DownThreshold":70,"FanSpeed":75},
-{"UpThreshold":78,"DownThreshold":76,"FanSpeed":90},
-{"UpThreshold":82,"DownThreshold":80,"FanSpeed":100}
-]
-
-data["FanConfigurations"][0]["TemperatureThresholds"]=cpu
-data["FanConfigurations"][1]["TemperatureThresholds"]=gpu
-
-with open("/tmp/Acer Predator G3-572.json","w") as f:
-    json.dump(data,f,indent=2)
-
-PY
-sudo cp "/tmp/Acer Predator G3-572.json" "/usr/share/nbfc/configs/Acer Predator G3-572.json"
-
-
-# Ativar serviço
 sudo systemctl enable nbfc_service
-sudo cp ~/NBFC-Predator-backup/"Acer Predator G3-572.json" "/usr/share/nbfc/configs/"
 sudo systemctl restart nbfc_service
-
 
 echo
 echo "=== CONCLUIDO ==="
